@@ -1,0 +1,43 @@
+# Stage 1 tokenizer for any named real-robot task. Select the task with
+# +real_robot_task=<name> (src/config/real_robot_task/<name>.yaml); path, split
+# ratio and split seed come from that preset, independent of the training seed.
+name: real_robot_${real_robot_task.task_name}
+task_name: ${real_robot_task.task_name}
+fps: 30
+
+shape_meta:
+  action:
+    shape: [7]
+
+# Action-frame contract (src/common/action_frame.py): translation in the base
+# frame, rotation in the end-effector body frame, rot6d stored as matrix rows.
+# Real-robot presets stay world-frame (no frame change, no augmentation).
+action_frame: world
+normalizer_symmetry: none
+action_schema:
+  pos_slice: [0, 3]
+  rot_slice: [3, 6]
+  gripper_index: 6
+  pos_frame: base
+  rot_frame: body
+  eef_ori_key: robot0_eef_rot6d
+  eef_ori_format: rot6d_rows
+  eef_ori_frame: base
+  pos_unit_m: 1.0
+  rot_unit_rad: 1.0
+  gripper_threshold: 0.5
+
+dataset:
+  _target_: src.dataset.real_robot_dataset.RealRobotZarrDataset
+  zarr_path: ${real_robot_task.dataset_path}
+  validation_zarr_path: null
+  obs_keys: []
+  action_key: action
+  n_obs_steps: 0
+  n_action_steps: ${horizon}
+  seed: ${real_robot_task.split_seed}
+  val_ratio: ${real_robot_task.val_ratio}
+  max_train_episodes: null
+  action_frame: ${task.tokenizer.action_frame}
+  action_schema: ${task.tokenizer.action_schema}
+  normalizer_symmetry: ${task.tokenizer.normalizer_symmetry}

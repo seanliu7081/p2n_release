@@ -9,6 +9,8 @@ from typing import Sequence
 import torch
 from torch import Tensor, nn
 
+from src.common.action_frame import require_action_frame
+
 
 @dataclass(frozen=True)
 class LatentTargets:
@@ -30,6 +32,8 @@ class FrozenOATLatentAdapter(nn.Module):
     def __init__(self, tokenizer: nn.Module, *, levels: Sequence[int] = (8, 5, 5, 5, 5),
                  num_slots: int = 8, action_horizon: int = 16, action_dim: int = 7):
         super().__init__()
+        # Flow targets come from world-frame dataset actions; refuse EEF-frame OAT.
+        require_action_frame(tokenizer, "world", where="FrozenOATLatentAdapter")
         actual_levels = tuple(int(x) for x in tokenizer.quantizer._levels.tolist())
         if actual_levels != tuple(levels):
             raise ValueError(f"OAT FSQ levels {actual_levels} differ from required {tuple(levels)}.")

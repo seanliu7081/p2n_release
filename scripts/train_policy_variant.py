@@ -167,6 +167,20 @@ def main(argv=None):
     report = inspect_dataset(check_cfg)
     if tok_key and not Path(OmegaConf.select(cfg, tok_key)).expanduser().is_file():
         parser.error('Tokenizer checkpoint does not exist; pass --tokenizer PATH')
+    if tok_key:
+        # Classic AR feeds world-frame actions; refuse EEF-frame OAT before launch.
+        import dill
+        from src.common.checkpoint_compat import load_checkpoint
+        from src.common.action_frame import checkpoint_action_frame, require_action_frame
+        tok_path = Path(OmegaConf.select(cfg, tok_key)).expanduser()
+        with tok_path.open('rb') as stream:
+            tok_payload = load_checkpoint(stream, pickle_module=dill, map_location='cpu')
+        try:
+            require_action_frame(checkpoint_action_frame(tok_payload), 'world',
+                                 where=f'Tokenizer checkpoint {tok_path}')
+        except ValueError as error:
+            parser.error(str(error))
+        del tok_payload
     if args.preflight:
         print(json.dumps(report, indent=2))
         return report

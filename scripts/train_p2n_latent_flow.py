@@ -171,6 +171,8 @@ def validate_tokenizer_source(cfg):
     if not path or not Path(path).is_file():
         raise FileNotFoundError(f"Fresh training needs a task-matched local OAT checkpoint: {path}")
     payload = load_checkpoint(path, map_location="cpu", pickle_module=dill, weights_only=False)
+    from src.common.action_frame import checkpoint_action_frame, require_action_frame
+    require_action_frame(checkpoint_action_frame(payload), "world", where=f"OAT checkpoint {path}")
     saved = payload.get("cfg")
     if saved is None or "tokenizer" not in saved.get("task", {}):
         raise ValueError("OAT checkpoint lacks task/normalizer provenance metadata")

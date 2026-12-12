@@ -8,6 +8,7 @@ from src.tokenizer.oat.tokenizer import OATTok
 from src.perception.base_obs_encoder import BaseObservationEncoder
 from src.model.autoregressive.transformer_cache import AutoregressiveModel
 from src.model.common.normalizer import LinearNormalizer
+from src.common.action_frame import require_action_frame
 
 
 class P2NARClassicBasePolicy(BasePolicy):
@@ -46,6 +47,8 @@ class P2NARClassicBasePolicy(BasePolicy):
         topk: int = 10,
     ):
         super().__init__()
+        # Policy actions are world-frame dataset actions; refuse EEF-frame OAT.
+        require_action_frame(action_tokenizer, 'world', where=type(self).__name__)
 
         modalities = obs_encoder.modalities()
         obs_feature_dim = obs_encoder.output_feature_dim()

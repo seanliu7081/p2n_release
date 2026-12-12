@@ -4,6 +4,7 @@ from typing import Tuple, Union, List, Optional
 
 from src.model.common.normalizer import LinearNormalizer 
 from src.tokenizer.base_tokenizer import BaseTokenizer 
+from src.common.action_frame import resolve_contract
 from src.tokenizer.oat.encoder.register_encoder import RegisterEncoder
 from src.tokenizer.oat.decoder.single_pass_decoder import SinglePassDecoder
 from src.tokenizer.oat.quantizer.fsq import FSQ
@@ -30,6 +31,9 @@ class OATTok(BaseTokenizer):
         encoder: RegisterEncoder,
         decoder: SinglePassDecoder,
         quantizer: FSQ,
+        action_frame: str = 'world',
+        action_schema: Optional[dict] = None,
+        normalizer_symmetry: str = 'none',
     ):
         super().__init__()
 
@@ -38,6 +42,12 @@ class OATTok(BaseTokenizer):
         self.quantizer = quantizer
         self.normalizer = LinearNormalizer()
         self.latent_horizon = self.decoder.latent_horizon
+        # Action-frame contract (src/common/action_frame.py): plain attributes,
+        # not buffers, so state dicts stay unchanged. Stage 2 accepts only
+        # world-frame tokenizers.
+        (self.action_frame, self.action_schema,
+         self.normalizer_symmetry) = resolve_contract(
+            action_frame, action_schema, normalizer_symmetry)
 
     def get_optimizer(
         self, 

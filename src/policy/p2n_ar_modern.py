@@ -28,6 +28,7 @@ from src.model.state_action_history import StateActionHistoryEncoder
 from src.perception.original_fused_obs_adapter import OriginalFusedObservationAdapter, validate_normalizer_fields
 from src.policy.base_policy import BasePolicy
 from src.policy.p2n_ar_modern_common import P2NARModernCommonPolicy, _plain, bool_mask, file_sha256
+from src.common.action_frame import checkpoint_action_frame, require_action_frame
 from src.policy.p2n_ar_classic_state_history_gate_real_robot import Rotation6DStateActionHistoryEncoder
 
 
@@ -95,12 +96,16 @@ class P2NARModernPolicy(P2NARModernCommonPolicy):
                 if 'ema_model' not in payload['state_dicts']:
                     raise ValueError('The selected frozen OAT must contain EMA weights')
                 action_tokenizer.load_state_dict(payload['state_dicts']['ema_model'], strict=True)
+                require_action_frame(checkpoint_action_frame(payload), 'world',
+                                     where=f'{type(self).__name__} tokenizer {tokenizer_checkpoint}')
                 self._tokenizer_metadata = {
                     'source': str(tokenizer_checkpoint), 'sha256': file_sha256(tokenizer_checkpoint),
                     'weights': 'ema',
                     'training_task': _plain(payload['cfg'].get('task', {})),
                     'normalizer_source': 'frozen_tokenizer_checkpoint',
                 }
+        # Policy actions are world-frame dataset actions; refuse EEF-frame OAT.
+        require_action_frame(action_tokenizer, 'world', where=type(self).__name__)
         self.action_tokenizer = action_tokenizer.requires_grad_(False).eval()
         decoder = action_tokenizer.decoder
         if decoder.sample_dim != self.action_dim or decoder.sample_horizon != self.horizon:

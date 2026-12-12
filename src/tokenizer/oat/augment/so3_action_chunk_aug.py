@@ -124,9 +124,18 @@ def sample_random_rotvec(
 
 
 class SO3ActionChunkAug(nn.Module):
-    """Apply one random SO(3) perturbation per action chunk during training."""
+    """Apply one random rotation per action chunk during training.
+
+    axis_mode="so3" (default) samples a random axis and an angle in
+    [0, max_angle]. axis_mode="so2_z" samples theta uniformly in
+    [-max_angle, max_angle] about the action-frame z axis and requires
+    mode="conjugate" with augment_position=True; for a fixed axis the conjugate
+    action on a rotation vector is linear (Exp(G w) = G Exp(w) G^T), so both
+    position and rotation-vector slices are multiplied by G = R_z(theta).
+    """
 
     _VALID_MODES = ("left_noise", "right_noise", "conjugate")
+    _VALID_AXIS_MODES = ("so3", "so2_z")
 
     def __init__(
         self,
@@ -138,8 +147,16 @@ class SO3ActionChunkAug(nn.Module):
         pos_end: int = 3,
         rot_start: int = 3,
         rot_end: int = 6,
+        axis_mode: str = "so3",
     ):
         super().__init__()
+        if axis_mode not in self._VALID_AXIS_MODES:
+            raise ValueError(f"axis_mode must be one of {self._VALID_AXIS_MODES}, got {axis_mode}")
+        if axis_mode == "so2_z" and (mode != "conjugate" or not augment_position):
+            raise ValueError(
+                "axis_mode='so2_z' rotates the whole chunk about the frame z axis; it requires "
+                "mode='conjugate' and augment_position=True"
+            )
         if not 0.0 <= p <= 1.0:
             raise ValueError(f"p must be in [0, 1], got {p}")
         if mode not in self._VALID_MODES:
@@ -162,6 +179,7 @@ class SO3ActionChunkAug(nn.Module):
         self.pos_end = int(pos_end)
         self.rot_start = int(rot_start)
         self.rot_end = int(rot_end)
+        self.axis_mode = axis_mode
 
     def forward(self, actions: torch.Tensor) -> torch.Tensor:
         # actions: [B, T, D]
@@ -185,6 +203,8 @@ class SO3ActionChunkAug(nn.Module):
         mask = torch.rand(batch_size, device=actions.device) < self.p
         if not mask.any():
             return actions
+        if self.axis_mode == "so2_z":
+            return self._rotate_about_z(actions, mask)
 
         out = actions.clone()
         work_dtype = _compute_dtype(actions.dtype)
@@ -228,4 +248,23 @@ class SO3ActionChunkAug(nn.Module):
                     actions[..., self.pos_start:self.pos_end],
                 )
 
+        return out
+
+    def _rotate_about_z(self, actions: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+        out = actions.clone()
+        work_dtype = _compute_dtype(actions.dtype)
+        with torch.autocast(device_type=actions.device.type, enabled=False):
+            theta = torch.rand(actions.shape[0], device=actions.device, dtype=work_dtype)
+            theta = (2.0 * theta - 1.0) * self.max_angle_rad
+            cos, sin = torch.cos(theta), torch.sin(theta)
+            zero, one = torch.zeros_like(theta), torch.ones_like(theta)
+            G = torch.stack([cos, -sin, zero, sin, cos, zero, zero, zero, one], dim=-1)
+            G = G.reshape(-1, 1, 3, 3)
+            chunk_mask = mask[:, None, None]
+            for start, end in ((self.pos_start, self.pos_end), (self.rot_start, self.rot_end)):
+                part = actions[..., start:end].to(dtype=work_dtype)
+                rotated = torch.matmul(G, part.unsqueeze(-1)).squeeze(-1)
+                out[..., start:end] = torch.where(
+                    chunk_mask, rotated.to(dtype=actions.dtype), actions[..., start:end]
+                )
         return out

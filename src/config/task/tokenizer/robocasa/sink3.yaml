@@ -7,6 +7,24 @@ shape_meta:
   action:
     shape: [12]
 
+# Action-frame contract (src/common/action_frame.py). RoboCasa OSC commands
+# are in the mobile-base frame while robot0_eef_quat is in the world frame, so
+# Sink3 supports action_frame=world only; eef_chunk_start is rejected.
+action_frame: world
+normalizer_symmetry: none
+action_schema:
+  pos_slice: [0, 3]
+  rot_slice: [3, 6]
+  gripper_index: 6
+  pos_frame: base
+  rot_frame: base
+  eef_ori_key: robot0_eef_quat
+  eef_ori_format: quat_xyzw
+  eef_ori_frame: world
+  pos_unit_m: 0.05
+  rot_unit_rad: 0.5
+  gripper_threshold: 0.0
+
 dataset:
   _target_: src.dataset.zarr_dataset.ZarrDataset
   zarr_path: /workspace/past_action_robocasa/oat/data/robocasa/sink3_N600.zarr
@@ -14,5 +32,12 @@ dataset:
   action_key: action
   n_obs_steps: 0
   n_action_steps: ${horizon}
-  seed: ${seed}
+  # Split seed: fixed at Stage 2's default (seed 42, val_ratio 0.1) and independent
+  # of the training seed, so --seed never moves Stage-2 validation episodes into
+  # the Stage-1 training split.
+  seed: 42
   val_ratio: 0.1
+  validation_zarr_path: null
+  action_frame: ${task.tokenizer.action_frame}
+  action_schema: ${task.tokenizer.action_schema}
+  normalizer_symmetry: ${task.tokenizer.normalizer_symmetry}

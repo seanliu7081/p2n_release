@@ -27,13 +27,17 @@ class _RealRobotNormalization:
         remains measured width in millimeters while the action's gripper channel
         remains an absolute command (0=open, 1=closed).
         """
+        self._check_normalizer_allowed()
         episode_ends = np.asarray(self.replay_buffer.episode_ends)
         lengths = np.diff(np.concatenate(([0], episode_ends)))
         frame_mask = np.repeat(self.normalization_train_mask, lengths)
         if not frame_mask.any():
             raise ValueError("Real-robot normalization needs at least one training frame")
 
-        data = {"action": self.replay_buffer[self.action_key][frame_mask]}
+        normalizer = LinearNormalizer()
+        # Same action path as ZarrDataset (frame change, symmetric scales).
+        self._fit_action_field(normalizer, frame_mask, mode=mode, **kwargs)
+        data = {}
         rgb_keys = []
         for key in self.numeric_obs_keys:
             array = self.replay_buffer[key]
@@ -44,8 +48,8 @@ class _RealRobotNormalization:
             else:
                 data[key] = array[frame_mask]
 
-        normalizer = LinearNormalizer()
-        normalizer.fit(data=data, last_n_dims=1, mode=mode, **kwargs)
+        if data:
+            normalizer.fit(data=data, last_n_dims=1, mode=mode, **kwargs)
         for key in rgb_keys:
             # These are reference byte-range endpoints, not image statistics.
             # Match the encoder's expected [-1, 1] inputs without fitting RGB.

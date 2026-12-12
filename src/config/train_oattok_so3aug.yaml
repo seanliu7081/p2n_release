@@ -14,6 +14,11 @@ action_dim: ${task.tokenizer.shape_meta.action.shape[0]}
 latent_dim: ${eval:'len(${tokenizer.quantizer.levels})'}
 tokenizer:
   _target_: src.tokenizer.oat.tokenizer_so3_aug.OATTokSO3Aug
+  # Action-frame contract, also written to checkpoint metadata. Stage 2
+  # policies refuse tokenizers whose action_frame is not world.
+  action_frame: ${oc.select:task.tokenizer.action_frame,world}
+  action_schema: ${oc.select:task.tokenizer.action_schema,null}
+  normalizer_symmetry: ${oc.select:task.tokenizer.normalizer_symmetry,none}
 
   action_aug:
     _target_: src.tokenizer.oat.augment.so3_action_chunk_aug.SO3ActionChunkAug
@@ -25,6 +30,9 @@ tokenizer:
     mode: conjugate
     # augment_position: false
     augment_position: true
+    # so3: random axis (original recipe); so2_z: rotation about the action-frame
+    # z axis, which requires mode=conjugate and augment_position=true.
+    axis_mode: so3
     pos_start: 0
     pos_end: 3
     rot_start: 3
@@ -79,6 +87,9 @@ training:
   use_ema: True
   num_demo: 500
   tqdm_interval_sec: 1.0
+  # true disables validation metrics and top-k checkpoints; otherwise an empty
+  # validation set is an error.
+  no_val: False
 
 ema:
   _target_: src.model.diffusion.ema_model.EMAModel
@@ -107,7 +118,7 @@ val_dataloader:
   shuffle: False
   pin_memory: True
   persistent_workers: True
-  drop_last: True
+  drop_last: False
 
 logging:
   project: oat_dev
@@ -120,10 +131,12 @@ logging:
 
 checkpoint:
   topk:
-    monitor_key: test_reconst_mse
+    # Raw-unit arm MSE (dims [:6], first 8 steps): comparable across action
+    # frames because the frame change is a rotation.
+    monitor_key: val_arm_prefix_mse
     mode: min
     k: 3
-    format_str: 'ep-{epoch:04d}_mse-{test_reconst_mse:.3f}.ckpt'
+    format_str: 'ep-{epoch:04d}_armmse-{val_arm_prefix_mse:.3e}.ckpt'
   save_last_ckpt: True
   save_last_snapshot: False
 

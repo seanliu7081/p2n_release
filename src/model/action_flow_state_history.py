@@ -9,6 +9,23 @@ import torch
 from src.model.state_action_history import StateActionHistoryEncoder
 
 
+def matrix_from_rotation_6d(value, layout="rows"):
+    """Gram-Schmidt decode of a 6D orientation stored as two matrix rows or columns."""
+    first, second = value[..., :3], value[..., 3:]
+    first_norm = torch.linalg.vector_norm(first, dim=-1, keepdim=True)
+    if (first_norm <= 1e-8).any():
+        raise ValueError("Valid rotation-6D history has a degenerate first axis")
+    first = first / first_norm
+    second = second - (first * second).sum(dim=-1, keepdim=True) * first
+    second_norm = torch.linalg.vector_norm(second, dim=-1, keepdim=True)
+    if (second_norm <= 1e-8).any():
+        raise ValueError("Valid rotation-6D history has collinear axes")
+    second = second / second_norm
+    third = torch.linalg.cross(first, second, dim=-1)
+    dim = -2 if layout == "rows" else -1
+    return torch.stack((first, second, third), dim=dim)
+
+
 class Rotation6DStateActionHistoryEncoder(StateActionHistoryEncoder):
     """Decode raw 6D orientations before computing R[t] @ R[t-1].T.
 
@@ -28,19 +45,7 @@ class Rotation6DStateActionHistoryEncoder(StateActionHistoryEncoder):
             raise ValueError("Rotation-6D history fields must have shape (6,)")
 
     def _matrix_from_6d(self, value):
-        first, second = value[..., :3], value[..., 3:]
-        first_norm = torch.linalg.vector_norm(first, dim=-1, keepdim=True)
-        if (first_norm <= 1e-8).any():
-            raise ValueError("Valid rotation-6D history has a degenerate first axis")
-        first = first / first_norm
-        second = second - (first * second).sum(dim=-1, keepdim=True) * first
-        second_norm = torch.linalg.vector_norm(second, dim=-1, keepdim=True)
-        if (second_norm <= 1e-8).any():
-            raise ValueError("Valid rotation-6D history has collinear axes")
-        second = second / second_norm
-        third = torch.linalg.cross(first, second, dim=-1)
-        dim = -2 if self.rotation_6d_layout == "rows" else -1
-        return torch.stack((first, second, third), dim=dim)
+        return matrix_from_rotation_6d(value, self.rotation_6d_layout)
 
     def build_features(self, state_history, state_valid, past_actions, normalizer):
         # Reuse the established checks, temporal alignment, boundary masks,

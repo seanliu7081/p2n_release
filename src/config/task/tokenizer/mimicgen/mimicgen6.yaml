@@ -1,0 +1,58 @@
+# MimicGen6 Stage 1 tokenizer: 6 tasks x 50 training demos (task_uid 0-5) and
+# the disjoint 6 x 5 held-out demos as an external validation set.
+name: mimicgen6
+task_name: mimicgen6
+
+shape_meta:
+  action:
+    shape: [7]
+
+# Action-frame contract (src/common/action_frame.py). These defaults keep the
+# original world-frame recipe; scripts/train_oattok.py switches frame,
+# augmentation and normalizer symmetry explicitly.
+action_frame: world
+normalizer_symmetry: none
+action_schema:
+  pos_slice: [0, 3]
+  rot_slice: [3, 6]
+  gripper_index: 6
+  pos_frame: world
+  rot_frame: world
+  eef_ori_key: robot0_eef_quat
+  eef_ori_format: quat_xyzw
+  eef_ori_frame: world
+  pos_unit_m: 0.05
+  rot_unit_rad: 0.5
+  gripper_threshold: 0.0
+
+# Stage 2 wrist-image rotation contract (robosuite Panda eye_in_hand camera:
+# pos 0.05 0 0, quat 0 0.707108 0.707108 0 in right_hand; optical axis is
+# parallel to the EEF z axis). Written into checkpoint metadata.
+wrist_camera:
+  name: robot0_eye_in_hand
+  so2_sign_rule: >-
+    Rotating the upright wrist image counter-clockwise by +phi corresponds to
+    multiplying chunk-start EEF-frame position and rotation-vector actions by
+    R_z(-phi).
+  upright: camera +y axis points up on screen; a vertically flipped image mirrors the rotation sign
+  stage2_phi_max_deg: 45.0
+  phi_limit_reason: >-
+    Visual distribution shift only (the fingertips sit near the bottom edge of
+    the upright image). Delta-action labels stay exact under rotation about the
+    optical axis (d' = G d).
+
+dataset:
+  _target_: src.dataset.zarr_dataset.ZarrDataset
+  zarr_path: /workspace/ysk/past2next_bug_fixed/data/mimicgen/mimicgen6_N50.zarr
+  validation_zarr_path: /workspace/ysk/past2next_bug_fixed/data/mimicgen/mimicgen6_val.zarr
+  obs_keys: []
+  action_key: action
+  n_obs_steps: 0
+  n_action_steps: ${horizon}
+  # Split seed (used only with val_ratio > 0), independent of the training seed.
+  seed: 42
+  val_ratio: 0.0
+  max_train_episodes: null
+  action_frame: ${task.tokenizer.action_frame}
+  action_schema: ${task.tokenizer.action_schema}
+  normalizer_symmetry: ${task.tokenizer.normalizer_symmetry}

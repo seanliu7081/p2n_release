@@ -52,6 +52,9 @@ class BaseWorkspace:
             'state_dicts': dict(),
             'pickles': dict()
         } 
+        metadata = self.checkpoint_metadata()
+        if metadata is not None:
+            payload['metadata'] = metadata
 
         for key, value in self.__dict__.items():
             if hasattr(value, 'state_dict') and hasattr(value, 'load_state_dict'):
@@ -71,6 +74,10 @@ class BaseWorkspace:
             _atomic_torch_save(payload, path)
         return str(path.absolute())
     
+    def checkpoint_metadata(self):
+        """Optional plain-data metadata stored as payload['metadata']."""
+        return None
+
     def get_checkpoint_path(self, tag='latest'):
         return pathlib.Path(self.output_dir).joinpath('checkpoints', f'{tag}.ckpt')
 
